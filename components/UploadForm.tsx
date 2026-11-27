@@ -29,11 +29,8 @@ import { useRouter } from "next/navigation";
 import { parsePDFFile } from "@/lib/utils";
 import { upload } from "@vercel/blob/client";
 
-const UploadForm = ({
-  onSubmit,
-}: {
-  onSubmit?: (values: UploadFormValues) => Promise<void> | void;
-}) => {
+const UploadForm = () => {
+  
   const [isSubmitting, setIsSubmitting] = useState(false);
   const { userId } = useAuth();
   const router = useRouter();

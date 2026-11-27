@@ -98,7 +98,7 @@ export const checkBookExists = async (title: string) => {
     return{
       exists: false,
     }
-  } catch (error) {
+  } catch (error: unknown) {
     console.error("Error checking book exists", error);
     return {
       exists: false,

@@ -6,16 +6,6 @@ import {
   MAX_IMAGE_SIZE,
 } from "@/lib/constants";
 
-const fileSchema = (acceptedTypes: string[], maxSize: number, label: string) =>
-  z
-    .custom<File>((val) => val instanceof File, `${label} is required`)
-    .refine((file) => acceptedTypes.includes(file.type), {
-      error: `Only ${acceptedTypes.join(", ")} files are allowed`,
-    })
-    .refine((file) => file.size <= maxSize, {
-      error: `${label} must be smaller than ${Math.round(maxSize / 1024 / 1024)}MB`,
-    });
-
 export const UploadSchema = z.object({
   pdfFile: z
     .instanceof(File, { error: "PDF file is required" })
