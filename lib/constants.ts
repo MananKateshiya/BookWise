@@ -83,6 +83,7 @@ export const sampleBooks = [
         coverURL: 'https://covers.openlibrary.org/b/isbn/9780451524935-L.jpg',
         coverColor: '#f8f4e9',
     },
+    
 ];
 
 // File validation helpers

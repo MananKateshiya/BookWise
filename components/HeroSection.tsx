@@ -10,7 +10,7 @@ const steps = [
 
 const HeroSection = () => {
   return (
-    <section className="wrapper pt-18 mb-10 md:mb-16">
+    <section className="wrapper mb-10 md:mb-16">
       <div className="library-hero-card">
         <div className="library-hero-content">
           {/* Left: Text & CTA */}
