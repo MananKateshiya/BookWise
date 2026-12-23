@@ -196,6 +196,50 @@
   .clerk-subscriptions {
     @apply py-18 min-h-screen max-w-7xl px-5 mx-auto w-full flex flex-col pb-12 items-center container;
   }
+  .clerk-pricing-table {
+    @apply w-full max-w-5xl;
+  }
+  .bookwise-pricing-card {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .bookwise-pricing-card-body {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    background-color: var(--bg-tertiary);
+  }
+  .bookwise-pricing-card-features {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    justify-content: center;
+    background-color: var(--bg-tertiary);
+  }
+  .bookwise-pricing-features-list {
+    justify-content: center;
+  }
+  .bookwise-pricing-feature-item {
+    @apply flex items-center gap-2;
+  }
+  .bookwise-pricing-feature-item > svg {
+    width: 10px;
+    height: 10px;
+    color: #a6a6a6;
+  }
+  .bookwise-pricing-feature-content {
+    @apply min-w-0 flex-1;
+  }
+  .bookwise-pricing-feature-label {
+    @apply m-0 text-[var(--text-primary)];
+    font-size: 1rem !important;
+    line-height: 1.5rem !important;
+  }
+  .bookwise-pricing-card-footer {
+    margin-top: auto;
+    background-color: var(--bg-secondary);
+  }
   .page-title {
     @apply !text-3xl font-bold text-center;
   }
@@ -384,7 +428,7 @@
      VAPI CONTROLS COMPONENT
      =========================================== */
   .vapi-header-card {
-    @apply flex items-center gap-6 bg-[#f3e4c7] rounded-[14px] p-6 relative overflow-hidden;
+    @apply flex w-full items-center gap-6 bg-[#f3e4c7] rounded-[14px] p-6 relative overflow-hidden;
   }
   .vapi-compact-header {
     @apply flex items-center gap-2 bg-[#f3e4c7] rounded-[14px] p-3 mb-3;

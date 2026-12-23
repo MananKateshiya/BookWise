@@ -21,6 +21,7 @@ import { UploadSchema, type UploadFormValues } from "@/lib/zod";
 import { useAuth } from "@clerk/nextjs";
 import { toast } from "sonner";
 import {
+  checkBookUploadLimit,
   checkBookExists,
   createBook,
   saveBookSegments,
@@ -60,6 +61,15 @@ const UploadForm = () => {
         toast.info("Book with the same title already exists.");
         form.reset();
         router.push(`/books/${existsCheck.book.slug}`);
+        return;
+      }
+
+      const uploadLimit = await checkBookUploadLimit(userId);
+      if (!uploadLimit.allowed) {
+        toast.error(uploadLimit.error);
+        if ("isBillingError" in uploadLimit && uploadLimit.isBillingError) {
+          router.push("/subscriptions");
+        }
         return;
       }
 
@@ -123,7 +133,18 @@ const UploadForm = () => {
         fileSize: pdfFile.size,
       });
 
-      if (!book.success) throw new Error("Failed to create book.");
+      if (!book.success) {
+        const message =
+          typeof book.error === "string"
+            ? book.error
+            : "Failed to create book.";
+        toast.error(message);
+
+        if ("isBillingError" in book && book.isBillingError) {
+          router.push("/subscriptions");
+        }
+        return;
+      }
       if (book.alreadyExists) {
         toast.info("Book with the same title already exists.");
         form.reset();

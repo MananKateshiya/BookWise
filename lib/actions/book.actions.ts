@@ -8,7 +8,7 @@ import BookSegment from "@/database/models/book-segment.model";
 import { issueSignedToken, presignUrl } from "@vercel/blob";
 import mongoose from "mongoose";
 import { auth } from "@clerk/nextjs/server";
-// import {getUserPlan} from "@/lib/subscription.server";
+import { checkBookUploadLimitForUser } from "@/lib/subscription.server";
 
 export const getAllBooks = async (search?: string) => {
   try {
@@ -66,8 +66,32 @@ export const checkBookExists = async (title: string) => {
   }
 };
 
+export const checkBookUploadLimit = async (clerkId: string) => {
+  try {
+    const { userId } = await auth();
+
+    if (!userId || userId !== clerkId) {
+      return { allowed: false, error: "Unauthorized" };
+    }
+
+    return await checkBookUploadLimitForUser(userId);
+  } catch (error) {
+    console.error("Error checking book upload limit", error);
+    return {
+      allowed: false,
+      error: "Unable to verify your book upload limit. Please try again.",
+    };
+  }
+};
+
 export const createBook = async (data: CreateBook) => {
   try {
+    const { userId } = await auth();
+
+    if (!userId || userId !== data.clerkId) {
+      return { success: false, error: "Unauthorized" };
+    }
+
     await connectToDatabase();
 
     const slug = generateSlug(data.title);
@@ -82,32 +106,14 @@ export const createBook = async (data: CreateBook) => {
       };
     }
 
-    // Todo: Check subscription limits before creating a book
-    // const { getUserPlan } = await import("@/lib/subscription.server");
-    // const { PLAN_LIMITS } = await import("@/lib/subscription-constants");
-
-    // const { auth } = await import("@clerk/nextjs/server");
-    const { userId } = await auth();
-
-    if (!userId || userId !== data.clerkId) {
-      return { success: false, error: "Unauthorized" };
+    const uploadLimit = await checkBookUploadLimitForUser(userId);
+    if (!uploadLimit.allowed) {
+      return {
+        success: false,
+        error: uploadLimit.error,
+        isBillingError: uploadLimit.isBillingError,
+      };
     }
-
-    // const plan = await getUserPlan();
-    // const limits = PLAN_LIMITS[plan];
-
-    // const bookCount = await Book.countDocuments({ clerkId: userId });
-
-    // if (bookCount >= limits.maxBooks) {
-    //     const { revalidatePath } = await import("next/cache");
-    //     revalidatePath("/");
-
-    //     return {
-    //         success: false,
-    //         error: `You have reached the maximum number of books allowed for your ${plan} plan (${limits.maxBooks}). Please upgrade to add more books.`,
-    //         isBillingError: true,
-    //     };
-    // }
 
     const book = await Book.create({
       ...data,

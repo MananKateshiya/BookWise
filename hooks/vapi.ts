@@ -23,8 +23,6 @@ export function useLatestRef<T>(value: T) {
 
 const VAPI_API_KEY = process.env.NEXT_PUBLIC_VAPI_API_KEY;
 const TIMER_INTERVAL_MS = 1000;
-const SECONDS_PER_MINUTE = 60;
-const TIME_WARNING_THRESHOLD = 60; // Show warning when this many seconds remain
 
 let vapi: InstanceType<typeof Vapi>;
 function getVapi() {
@@ -45,8 +43,11 @@ function getModelOutputText(output: unknown): string {
     if (!output || typeof output !== 'object') return '';
 
     const outputRecord = output as Record<string, unknown>;
-    for (const key of ['text', 'content', 'delta', 'output', 'message']) {
-        if (key in outputRecord) return getModelOutputText(outputRecord[key]);
+    for (const key of ['text', 'content', 'delta', 'output', 'message', 'value']) {
+        if (key in outputRecord) {
+            const text = getModelOutputText(outputRecord[key]);
+            if (text) return text;
+        }
     }
 
     return '';
@@ -54,33 +55,60 @@ function getModelOutputText(output: unknown): string {
 
 export function useVapi(book: IBook) {
     const { userId } = useAuth();
-    // const { limits } = useSubscription();
 
     const [status, setStatus] = useState<CallStatus>('idle');
     const [messages, setMessages] = useState<Messages[]>([]);
     const [currentMessage, setCurrentMessage] = useState('');
     const [currentUserMessage, setCurrentUserMessage] = useState('');
     const [duration, setDuration] = useState(0);
+    const [maxDurationMinutes, setMaxDurationMinutes] = useState(5);
     const [limitError, setLimitError] = useState<string | null>(null);
+    const [isBillingError, setIsBillingError] = useState(false);
 
+    const currentMessageRef = useRef('');
     const timerRef = useRef<NodeJS.Timeout | null>(null);
     const startTimeRef = useRef<number | null>(null);
     const sessionIdRef = useRef<string | null>(null);
+    const maxDurationSecondsRef = useRef(5 * 60);
     const isStoppingRef = useRef(false);
     const hasModelOutputRef = useRef(false);
 
-    // Keep refs in sync with latest values for use in callbacks
-    // const maxDurationRef = useLatestRef(limits.maxSessionMinutes * 60);
+    const updateCurrentMessage = useCallback(
+        (next: string | ((current: string) => string)) => {
+            const message =
+                typeof next === 'function' ? next(currentMessageRef.current) : next;
+            currentMessageRef.current = message;
+            setCurrentMessage(message);
+        },
+        [],
+    );
+
     const durationRef = useLatestRef(duration);
     const voice = book.persona || DEFAULT_VOICE;
 
     // Set up Vapi event listeners
     useEffect(() => {
+        const preserveCurrentMessage = () => {
+            const unfinishedMessage = currentMessageRef.current;
+            if (!unfinishedMessage.trim()) return;
+
+            setMessages((prev) => {
+                const isDupe = prev.some(
+                    (message) =>
+                        message.role === 'assistant' &&
+                        message.content === unfinishedMessage,
+                );
+                return isDupe
+                    ? prev
+                    : [...prev, { role: 'assistant', content: unfinishedMessage }];
+            });
+        };
+
         const handlers = {
             'call-start': () => {
                 isStoppingRef.current = false;
                 setStatus('starting'); // AI speaks first, wait for it
-                setCurrentMessage('');
+                updateCurrentMessage('');
                 setCurrentUserMessage('');
                 hasModelOutputRef.current = false;
 
@@ -92,15 +120,17 @@ export function useVapi(book: IBook) {
                         const newDuration = Math.floor((Date.now() - startTimeRef.current) / TIMER_INTERVAL_MS);
                         setDuration(newDuration);
 
-                        // Check duration limit
-                        // if (newDuration >= maxDurationRef.current) {
-                        //     getVapi().stop();
-                        //     setLimitError(
-                        //         `Session time limit (${Math.floor(
-                        //             maxDurationRef.current / SECONDS_PER_MINUTE,
-                        //         )} minutes) reached. Upgrade your plan for longer sessions.`,
-                        //     );
-                        // }
+                        if (
+                            newDuration >= maxDurationSecondsRef.current &&
+                            !isStoppingRef.current
+                        ) {
+                            isStoppingRef.current = true;
+                            getVapi().stop();
+                            setLimitError(
+                                `Session time limit (${Math.floor(maxDurationSecondsRef.current / 60)} minutes) reached. Upgrade your plan for longer sessions.`,
+                            );
+                            setIsBillingError(true);
+                        }
                     }
                 }, TIMER_INTERVAL_MS);
             },
@@ -108,7 +138,8 @@ export function useVapi(book: IBook) {
             'call-end': () => {
                 // Don't reset isStoppingRef here - delayed events may still fire
                 setStatus('idle');
-                setCurrentMessage('');
+                preserveCurrentMessage();
+                updateCurrentMessage('');
                 setCurrentUserMessage('');
                 hasModelOutputRef.current = false;
 
@@ -153,9 +184,9 @@ export function useVapi(book: IBook) {
                     if (outputText) {
                         if (!hasModelOutputRef.current) {
                             hasModelOutputRef.current = true;
-                            setCurrentMessage(outputText);
+                            updateCurrentMessage(outputText);
                         } else {
-                            setCurrentMessage((current) => current + outputText);
+                            updateCurrentMessage((current) => current + outputText);
                         }
                     }
                     return;
@@ -194,7 +225,7 @@ export function useVapi(book: IBook) {
                 // Partial AI transcript → show word-by-word
                 if (role === 'assistant' && transcriptType === 'partial') {
                     if (!hasModelOutputRef.current) {
-                        setCurrentMessage(transcript);
+                        updateCurrentMessage(transcript);
                     }
                     return;
                 }
@@ -202,7 +233,7 @@ export function useVapi(book: IBook) {
                 // Final transcript → add to messages
                 if (transcriptType === 'final') {
                     if (role === 'assistant') {
-                        setCurrentMessage('');
+                        updateCurrentMessage('');
                         hasModelOutputRef.current = false;
                     }
                     if (role === 'user') setCurrentUserMessage('');
@@ -220,7 +251,8 @@ export function useVapi(book: IBook) {
                 console.error('Vapi error:', error);
                 // Don't reset isStoppingRef here - delayed events may still fire
                 setStatus('idle');
-                setCurrentMessage('');
+                preserveCurrentMessage();
+                updateCurrentMessage('');
                 setCurrentUserMessage('');
                 hasModelOutputRef.current = false;
 
@@ -272,7 +304,7 @@ export function useVapi(book: IBook) {
             });
             if (timerRef.current) clearInterval(timerRef.current);
         };
-    }, []);
+    }, [durationRef, updateCurrentMessage]);
 
     const start = useCallback(async () => {
         if (!userId) {
@@ -281,6 +313,8 @@ export function useVapi(book: IBook) {
         }
 
         setLimitError(null);
+        setIsBillingError(false);
+        isStoppingRef.current = false;
         setStatus('connecting');
 
         try {
@@ -289,17 +323,21 @@ export function useVapi(book: IBook) {
 
             if (!result.success) {
                 setLimitError(result.error || 'Session limit reached. Please upgrade your plan.');
+                setIsBillingError(result.isBillingError ?? false);
                 setStatus('idle');
                 return;
             }
 
             sessionIdRef.current = result.sessionId || null;
-            // Note: Server-returned maxDurationMinutes is informational only
-            // The actual limit is enforced by useLatestRef(limits.maxSessionMinutes * 60)
+            const sessionLimitMinutes = result.maxDurationMinutes ?? 5;
+            maxDurationSecondsRef.current = sessionLimitMinutes * 60;
+            setMaxDurationMinutes(sessionLimitMinutes);
 
             const firstMessage = `Hey, good to meet you. Quick question before we dive in - have you actually read ${book.title} yet, or are we starting fresh?`;
 
             await getVapi().start(ASSISTANT_ID, {
+                // @ts-expect-error The Vapi API accepts a list; the SDK currently types this as one value.
+                clientMessages: ['transcript', 'model-output'],
                 firstMessage,
                 variableValues: {
                     title: book.title,
@@ -330,6 +368,7 @@ export function useVapi(book: IBook) {
 
     const clearError = useCallback(() => {
         setLimitError(null);
+        setIsBillingError(false);
     }, []);
 
     const isActive =
@@ -338,12 +377,6 @@ export function useVapi(book: IBook) {
         status === 'thinking' ||
         status === 'speaking';
 
-    // Calculate remaining time
-    // const maxDurationSeconds = limits.maxSessionMinutes * SECONDS_PER_MINUTE;
-    // const remainingSeconds = Math.max(0, maxDurationSeconds - duration);
-    // const showTimeWarning =
-    //     isActive && remainingSeconds <= TIME_WARNING_THRESHOLD && remainingSeconds > 0;
-
     return {
         status,
         isActive,
@@ -351,9 +384,11 @@ export function useVapi(book: IBook) {
         currentMessage,
         currentUserMessage,
         duration,
+        maxDurationMinutes,
         start,
         stop,
         limitError,
+        isBillingError,
         clearError,
         // maxDurationSeconds,
         // remainingSeconds,

@@ -4,6 +4,7 @@ import useVapi from "@/hooks/vapi";
 import { IBook } from "@/types";
 import { Mic, MicOff } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import Transcript from "@/components/Transcript";
 
 function VapiControls({ book }: { book: IBook }) {
@@ -14,10 +15,15 @@ function VapiControls({ book }: { book: IBook }) {
     status,
     isActive,
     duration,
+    maxDurationMinutes,
+    limitError,
+    isBillingError,
     start,
     stop,
     clearError,
   } = useVapi(book);
+  const elapsedMinutes = Math.floor(duration / 60);
+  const elapsedSeconds = String(duration % 60).padStart(2, "0");
 
   return (
     <>
@@ -67,12 +73,35 @@ function VapiControls({ book }: { book: IBook }) {
                 </span>
               </div>
               <div className="vapi-badge-ai">
-                <span className="vapi-badge-ai-text">0:00/15:00</span>
+                <span className="vapi-badge-ai-text">
+                  {elapsedMinutes}:{elapsedSeconds}/{maxDurationMinutes}:00
+                </span>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {limitError && (
+        <div className="error-banner" role="alert">
+          <div className="error-banner-content">
+            <p>{limitError}</p>
+            <button
+              type="button"
+              onClick={clearError}
+              className="error-banner-dismiss"
+              aria-label="Dismiss error"
+            >
+              ×
+            </button>
+          </div>
+          {isBillingError && (
+            <Link href="/subscriptions" className="error-banner-link">
+              View plans
+            </Link>
+          )}
+        </div>
+      )}
 
       <div className="vapi-transcript-wrapper w-full">
         <Transcript

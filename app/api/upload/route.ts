@@ -2,6 +2,9 @@ import { MAX_FILE_SIZE } from "@/lib/constants";
 import { auth } from "@clerk/nextjs/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
+import { checkBookUploadLimitForUser } from "@/lib/subscription.server";
+
+class BookLimitExceededError extends Error {}
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
@@ -18,6 +21,12 @@ export async function POST(request: Request): Promise<NextResponse> {
       onBeforeGenerateToken: async () => {
         const { userId } = await auth();
         if (!userId) throw new Error("Unauthorized: User not authenticated");
+
+        const uploadLimit = await checkBookUploadLimitForUser(userId);
+        if (!uploadLimit.allowed) {
+          throw new BookLimitExceededError(uploadLimit.error);
+        }
+
         return {
           allowedContentTypes: [
             "application/pdf",
@@ -39,7 +48,15 @@ export async function POST(request: Request): Promise<NextResponse> {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "An unknown error occurred";
-    const status = message.includes("Unauthorized") ? 401 : 500;
-    return NextResponse.json({ error: message }, { status });
+    const isBillingError = error instanceof BookLimitExceededError;
+    const status = isBillingError
+      ? 403
+      : message.includes("Unauthorized")
+        ? 401
+        : 500;
+    return NextResponse.json(
+      { error: message, ...(isBillingError && { isBillingError }) },
+      { status },
+    );
   }
 }
