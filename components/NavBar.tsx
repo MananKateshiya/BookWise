@@ -9,14 +9,17 @@ import {
   SignInButton,
   SignUpButton,
   UserButton,
+  useClerk,
   useUser,
 } from "@clerk/nextjs";
 
 import { cn } from "@/lib/utils";
+import { useUserPlan } from "@/lib/subscription.client";
 
 const NAV_ITEMS = [
   { label: "Library", href: "/" },
   { label: "Add New", href: "/books/new" },
+  { label: "Subscription", href: "/subscriptions" },
 ] as const;
 
 const isActiveRoute = (pathname: string, href: string): boolean => {
@@ -24,9 +27,10 @@ const isActiveRoute = (pathname: string, href: string): boolean => {
   return pathname === href || pathname.startsWith(`${href}/`);
 };
 const NavBar = () => {
-  
   const pathname = usePathname();
   const { user } = useUser();
+  const { openUserProfile } = useClerk();
+  const { plan, isLoaded: isPlanLoaded } = useUserPlan();
 
   return (
     <header className="w-full fixed z-50 bg-(--bg-primary)">
@@ -45,6 +49,14 @@ const NavBar = () => {
         <nav className="w-fit flex gap-7.5 items-center">
           {NAV_ITEMS.map(({ label, href }) => {
             const isActive = isActiveRoute(pathname, href);
+            const isPlanLink = href === "/subscriptions";
+            const isPaidPlan = isPlanLink && isPlanLoaded && plan !== "free";
+            const displayLabel =
+              isPlanLink && isPlanLoaded
+                ? plan === "free"
+                  ? "Subscribe"
+                  : `${plan[0].toUpperCase()}${plan.slice(1)}`
+                : label;
 
             return (
               <Link
@@ -53,10 +65,14 @@ const NavBar = () => {
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "nav-link-base",
-                  isActive ? "nav-link-active" : "text-black hover:opacity-70",
+                  isPaidPlan
+                    ? "rounded-full border border-[var(--border)] px-3 py-1 text-[var(--foreground)] hover:bg-[var(--accent)]"
+                    : isActive
+                      ? "nav-link-active"
+                      : "text-black hover:opacity-70",
                 )}
               >
-                {label}
+                {displayLabel}
               </Link>
             );
           })}
@@ -84,12 +100,15 @@ const NavBar = () => {
 
             <SignedIn>
               <div className="nav-user-link">
-                <UserButton />
-                {user?.firstName && (
-                  <Link href={"/subscriptions"} className="nav-user-name">
-                    {user?.firstName}
-                  </Link>
-                )}
+                <UserButton userProfileMode="modal"  appearance={
+                  {
+                    elements: {
+                      userButtonAvatarBox: "lg:w-10 lg:h-10",
+                    },
+                  }
+                } />
+
+                <span className="nav-user-name">{user?.firstName}</span>
               </div>
             </SignedIn>
           </div>

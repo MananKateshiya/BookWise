@@ -62,19 +62,33 @@ export const startVoiceSession = async (
 
 export const stopVoiceSession = async (
   sessionId: string,
-  durationSeconds: number,
 ): Promise<StopSessionResult> => {
   try {
-    await connectToDatabase();
-    const result = await VoiceSession.findByIdAndUpdate(
-      sessionId,
-      { endedAt: new Date(), durationSeconds },
-      { new: true },
-    );
+    const { userId } = await auth();
+    if (!userId) {
+      return { success: false, error: "Unauthorized" };
+    }
 
-    if (!result) {
+    await connectToDatabase();
+    const session = await VoiceSession.findOne({ _id: sessionId, clerkId: userId });
+
+    if (!session) {
       return { success: false, error: "Session not found" };
     }
+
+    if (session.endedAt) {
+      return { success: true };
+    }
+
+    const endedAt = new Date();
+    const maxDurationSeconds = PLAN_LIMITS[(await getUserPlan())].maxSessionMinutes * 60;
+    session.endedAt = endedAt;
+    session.durationSeconds = Math.min(
+      Math.floor((endedAt.getTime() - session.startedAt.getTime()) / 1000),
+      maxDurationSeconds,
+    );
+    await session.save();
+
     return { success: true };
   } catch (error) {
     console.error(error);

@@ -8,6 +8,11 @@ const nextConfig: NextConfig = {
       {protocol: "https", hostname: "l0viacvj7zqhewub.private.blob.vercel-storage.com"}
     ],
   },
+  experimental:{
+    serverActions:{
+      bodySizeLimit: '100mb',
+    }
+  }
 };
 
 export default nextConfig;

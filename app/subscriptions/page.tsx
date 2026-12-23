@@ -1,4 +1,5 @@
 import SubscriptionPricingTable from "@/components/SubscriptionPricingTable";
+import ManageSubscriptionButton from "@/components/ManageSubscriptionButton";
 
 export default function SubscriptionsPage() {
   return (
@@ -11,6 +12,7 @@ export default function SubscriptionsPage() {
       </header>
 
       <SubscriptionPricingTable />
+      <ManageSubscriptionButton />
     </main>
   );
 }

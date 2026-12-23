@@ -6,8 +6,33 @@ import { Mic, MicOff } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import Transcript from "@/components/Transcript";
+import type { CallStatus } from "@/hooks/vapi";
 
-function VapiControls({ book }: { book: IBook }) {
+const statusLabels: Record<CallStatus, string> = {
+  idle: "Ready",
+  connecting: "Connecting",
+  starting: "Starting",
+  listening: "Listening",
+  thinking: "Thinking",
+  speaking: "Speaking",
+};
+
+const statusDotClasses: Record<CallStatus, string> = {
+  idle: "ready",
+  connecting: "connecting",
+  starting: "connecting",
+  listening: "listening",
+  thinking: "thinking",
+  speaking: "speaking",
+};
+
+function VapiControls({
+  book,
+  initialMaxDurationMinutes,
+}: {
+  book: IBook;
+  initialMaxDurationMinutes: number;
+}) {
   const {
     messages,
     currentMessage,
@@ -21,7 +46,7 @@ function VapiControls({ book }: { book: IBook }) {
     start,
     stop,
     clearError,
-  } = useVapi(book);
+  } = useVapi(book, initialMaxDurationMinutes);
   const elapsedMinutes = Math.floor(duration / 60);
   const elapsedSeconds = String(duration % 60).padStart(2, "0");
 
@@ -62,10 +87,12 @@ function VapiControls({ book }: { book: IBook }) {
             <div className="mt-4 flex flex-wrap gap-2">
               <div className="vapi-status-indicator">
                 <span
-                  className="vapi-status-dot vapi-status-dot-ready"
+                  className={`vapi-status-dot vapi-status-dot-${statusDotClasses[status]}`}
                   aria-hidden="true"
                 />
-                <span className="vapi-status-text">Ready</span>
+                <span className="vapi-status-text" role="status" aria-live="polite">
+                  {statusLabels[status]}
+                </span>
               </div>
               <div className="vapi-badge-ai">
                 <span className="vapi-badge-ai-text">

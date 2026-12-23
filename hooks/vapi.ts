@@ -5,6 +5,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import Vapi from '@vapi-ai/web';
 import { useAuth } from '@clerk/nextjs';
+import { useRouter } from 'next/navigation';
 
 import { ASSISTANT_ID, DEFAULT_VOICE, VOICE_SETTINGS } from '@/lib/constants';
 import { getVoice } from '@/lib/utils';
@@ -53,15 +54,16 @@ function getModelOutputText(output: unknown): string {
     return '';
 }
 
-export function useVapi(book: IBook) {
+export function useVapi(book: IBook, initialMaxDurationMinutes: number) {
     const { userId } = useAuth();
+    const router = useRouter();
 
     const [status, setStatus] = useState<CallStatus>('idle');
     const [messages, setMessages] = useState<Messages[]>([]);
     const [currentMessage, setCurrentMessage] = useState('');
     const [currentUserMessage, setCurrentUserMessage] = useState('');
     const [duration, setDuration] = useState(0);
-    const [maxDurationMinutes, setMaxDurationMinutes] = useState(5);
+    const [maxDurationMinutes, setMaxDurationMinutes] = useState(initialMaxDurationMinutes);
     const [limitError, setLimitError] = useState<string | null>(null);
     const [isBillingError, setIsBillingError] = useState(false);
 
@@ -69,7 +71,7 @@ export function useVapi(book: IBook) {
     const timerRef = useRef<NodeJS.Timeout | null>(null);
     const startTimeRef = useRef<number | null>(null);
     const sessionIdRef = useRef<string | null>(null);
-    const maxDurationSecondsRef = useRef(5 * 60);
+    const maxDurationSecondsRef = useRef(initialMaxDurationMinutes * 60);
     const isStoppingRef = useRef(false);
     const hasModelOutputRef = useRef(false);
 
@@ -117,7 +119,11 @@ export function useVapi(book: IBook) {
                 setDuration(0);
                 timerRef.current = setInterval(() => {
                     if (startTimeRef.current) {
-                        const newDuration = Math.floor((Date.now() - startTimeRef.current) / TIMER_INTERVAL_MS);
+                        const newDuration = Math.min(
+                            Math.floor((Date.now() - startTimeRef.current) / TIMER_INTERVAL_MS),
+                            maxDurationSecondsRef.current,
+                        );
+                        durationRef.current = newDuration;
                         setDuration(newDuration);
 
                         if (
@@ -125,11 +131,29 @@ export function useVapi(book: IBook) {
                             !isStoppingRef.current
                         ) {
                             isStoppingRef.current = true;
+                            const sessionId = sessionIdRef.current;
+                            sessionIdRef.current = null;
                             getVapi().stop();
-                            setLimitError(
-                                `Session time limit (${Math.floor(maxDurationSecondsRef.current / 60)} minutes) reached. Upgrade your plan for longer sessions.`,
-                            );
-                            setIsBillingError(true);
+                            if (sessionId) {
+                                void stopVoiceSession(sessionId)
+                                    .then((result) => {
+                                        if (!result.success) {
+                                            console.error(
+                                                'Failed to save time-limited voice session:',
+                                                result.error,
+                                            );
+                                        }
+                                    })
+                                    .catch((error) =>
+                                        console.error(
+                                            'Failed to save time-limited voice session:',
+                                            error,
+                                        ),
+                                    )
+                                    .finally(() => router.replace('/'));
+                            } else {
+                                router.replace('/');
+                            }
                         }
                     }
                 }, TIMER_INTERVAL_MS);
@@ -151,7 +175,7 @@ export function useVapi(book: IBook) {
 
                 // End session tracking
                 if (sessionIdRef.current) {
-                    stopVoiceSession(sessionIdRef.current, durationRef.current).catch((err) =>
+                    stopVoiceSession(sessionIdRef.current).catch((err) =>
                         console.error('Failed to end voice session:', err),
                     );
                     sessionIdRef.current = null;
@@ -264,7 +288,7 @@ export function useVapi(book: IBook) {
 
                 // End session tracking on error
                 if (sessionIdRef.current) {
-                    stopVoiceSession(sessionIdRef.current, durationRef.current).catch((err) =>
+                    stopVoiceSession(sessionIdRef.current).catch((err) =>
                         console.error('Failed to end voice session on error:', err),
                     );
                     sessionIdRef.current = null;
@@ -292,11 +316,12 @@ export function useVapi(book: IBook) {
         return () => {
             // End active session on unmount
             if (sessionIdRef.current) {
+                const sessionId = sessionIdRef.current;
+                sessionIdRef.current = null;
                 getVapi().stop();
-                stopVoiceSession(sessionIdRef.current, durationRef.current).catch((err) =>
+                stopVoiceSession(sessionId).catch((err) =>
                     console.error('Failed to end voice session on unmount:', err),
                 );
-                sessionIdRef.current = null;
             }
             // Cleanup handlers
             Object.entries(handlers).forEach(([event, handler]) => {
@@ -304,7 +329,7 @@ export function useVapi(book: IBook) {
             });
             if (timerRef.current) clearInterval(timerRef.current);
         };
-    }, [durationRef, updateCurrentMessage]);
+    }, [durationRef, router, updateCurrentMessage]);
 
     const start = useCallback(async () => {
         if (!userId) {
